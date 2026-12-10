@@ -46,7 +46,6 @@ web_modules/
 
 # TypeScript cache
 *.tsbuildinfo
-.kiro/
 
 # Optional npm cache directory
 .npm
@@ -75,6 +74,9 @@ web_modules/
 *.tfvars
 terraform.tfstate
 terraform.tfstate.backup
+.terraform/
+*.tfstate.*
+.terraform.lock.hcl
 
 # Credenciais e chaves privadas
 *.pem

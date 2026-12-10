@@ -1,0 +1,28 @@
+# =============================================================================
+# SSH Public Key — EXEMPLO
+# =============================================================================
+# 
+# Este é um arquivo de EXEMPLO. Você deve substituí-lo pela sua chave pública real.
+#
+# COMO GERAR SEU PAR DE CHAVES:
+#
+# 1. Abra o terminal/PowerShell na raiz do projeto
+#
+# 2. Gere o par de chaves SSH:
+#    ssh-keygen -t rsa -b 4096 -f moodle-key -N ""
+#
+# 3. Copie a chave PÚBLICA para este diretório:
+#    cp moodle-key.pub terraform/modules/compute/
+#
+# 4. IMPORTANTE: Mantenha a chave PRIVADA (moodle-key) em local seguro
+#    NUNCA comite a chave privada no Git!
+#
+# 5. No terraform.tfvars, configure:
+#    ssh_key_name = "moodle-key"
+#
+# =============================================================================
+# FORMATO ESPERADO (exemplo):
+#
+# ssh-rsa AAAAB3NzaC1yc2EAAAADAQABAAACAQDExampleKeyContentHere... user@hostname
+#
+# =============================================================================
