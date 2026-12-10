@@ -12,6 +12,7 @@ module "networking" {
   project_name          = var.project_name
   vpc_cidr              = var.vpc_cidr
   public_subnet_cidr    = var.public_subnet_cidr
+  public_subnet_b_cidr  = var.public_subnet_b_cidr
   private_subnet_a_cidr = var.private_subnet_a_cidr
   private_subnet_b_cidr = var.private_subnet_b_cidr
   ssh_allowed_cidr      = var.ssh_allowed_cidr
@@ -32,6 +33,8 @@ module "compute" {
   db_name           = var.db_name
   db_username       = var.db_username
   db_password       = var.db_password
+  app_repo_url      = var.app_repo_url
+  app_repo_branch   = var.app_repo_branch
 }
 
 # -----------------------------------------------------------------------------

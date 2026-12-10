@@ -13,6 +13,11 @@ output "public_subnet_id" {
   value       = aws_subnet.public.id
 }
 
+output "public_subnet_b_id" {
+  description = "ID of the second public subnet (AZ B)"
+  value       = aws_subnet.public_b.id
+}
+
 output "private_subnet_a_id" {
   description = "ID of the private subnet in AZ A"
   value       = aws_subnet.private_a.id

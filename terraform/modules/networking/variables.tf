@@ -18,6 +18,11 @@ variable "public_subnet_cidr" {
   type        = string
 }
 
+variable "public_subnet_b_cidr" {
+  description = "CIDR block for the second public subnet (AZ B)"
+  type        = string
+}
+
 variable "private_subnet_a_cidr" {
   description = "CIDR block for private subnet in AZ A"
   type        = string
