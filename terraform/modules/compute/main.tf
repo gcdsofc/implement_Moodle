@@ -53,10 +53,12 @@ resource "aws_instance" "moodle" {
   iam_instance_profile   = data.aws_iam_instance_profile.lab_role.name
 
   user_data = templatefile("${path.module}/user_data.sh", {
-    db_host     = var.db_host
-    db_name     = var.db_name
-    db_username = var.db_username
-    db_password = var.db_password
+    db_host         = var.db_host
+    db_name         = var.db_name
+    db_username     = var.db_username
+    db_password     = var.db_password
+    app_repo_url    = var.app_repo_url
+    app_repo_branch = var.app_repo_branch
   })
 
   root_block_device {

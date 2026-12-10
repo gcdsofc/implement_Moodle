@@ -49,3 +49,13 @@ variable "db_password" {
   type        = string
   sensitive   = true
 }
+
+variable "app_repo_url" {
+  description = "Repositorio Git clonado pela EC2 (contem docker/Dockerfile)"
+  type        = string
+}
+
+variable "app_repo_branch" {
+  description = "Branch do repositorio clonada pela EC2"
+  type        = string
+}
