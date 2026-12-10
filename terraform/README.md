@@ -60,7 +60,7 @@ terraform plan
 Revise cuidadosamente o que será criado:
 - VPC e subnets
 - Security Groups
-- Instância EC2 t3.medium
+- Instância EC2 t3.micro
 - RDS PostgreSQL db.t3.micro
 
 ### 6. Aplique a infraestrutura
@@ -82,7 +82,7 @@ moodle_url = "http://ec2-XX-XX-XX-XX.compute-1.amazonaws.com"
 ssh_command = "ssh -i moodle-key.pem ec2-user@ec2-XX-XX-XX-XX.compute-1.amazonaws.com"
 ```
 
-Aguarde ~5 minutos adicionais para o user_data.sh completar a instalação do Docker e Moodle.
+Aguarde ~10-15 minutos adicionais para o user_data.sh instalar o Docker, clonar o repositório e fazer o build da imagem do Moodle. Na primeira visita, o instalador web pede os dados do banco: use o host do RDS (`terraform output rds_endpoint`, sem o `:5432`), banco `moodle`, usuário `moodle` e a senha do seu `terraform.tfvars`.
 
 **Validar instalação:**
 
@@ -95,7 +95,7 @@ sudo cat /var/log/user-data.log
 
 # Verifique o status do Docker Compose
 cd /home/ec2-user/moodle
-docker-compose ps
+docker compose ps
 ```
 
 ### 8. Teste o Moodle
