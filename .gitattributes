@@ -3,3 +3,4 @@
 # quebra na EC2 Linux com "$'\r': command not found".
 *.sh text eol=lf
 *.tf text eol=lf
+*.pub text eol=lf
