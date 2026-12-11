@@ -55,6 +55,17 @@ services:
     volumes:
       - moodledata:/var/moodledata
 
+  # Microserviço de notificações (Aula 13) — independente das cores blue/green:
+  # é atualizado pelo próprio pipeline, sem redeploy do Moodle.
+  notifications:
+    image: ${NOTIFICATIONS_IMAGE:-moodle-notifications:local}
+    restart: unless-stopped
+    environment:
+      - PORT=3001
+    read_only: true
+    security_opt:
+      - no-new-privileges:true
+
   proxy:
     image: nginx:1.27-alpine
     restart: unless-stopped
