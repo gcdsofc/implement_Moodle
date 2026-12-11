@@ -1,0 +1,9 @@
+# Responsáveis por área (Aula 14). O GitHub pede revisão automática desses donos
+# e, com branch protection + "Require review from Code Owners", bloqueia o merge sem eles.
+*                               @gcdsofc
+/terraform/                     @gcdsofc
+/.github/                       @gcdsofc
+/deploy/                        @gcdsofc
+/scripts/                       @gcdsofc
+/services/moodle-notifications/ @gcdsofc
+/docker/                        @gcdsofc
