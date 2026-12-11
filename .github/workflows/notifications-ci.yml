@@ -1,0 +1,155 @@
+# CI/CD do microserviço moodle-notifications (Aula 13)
+# test (Node 20/22) -> build + smoke test do container -> push no Amazon ECR -> deploy (opcional)
+# Só roda quando o serviço (ou este workflow) muda: o Moodle não é rebuildado à toa.
+name: notifications-ci
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "services/moodle-notifications/**"
+      - ".github/workflows/notifications-ci.yml"
+  pull_request:
+    paths:
+      - "services/moodle-notifications/**"
+      - ".github/workflows/notifications-ci.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: notifications-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  SERVICE_DIR: services/moodle-notifications
+  ECR_REPOSITORY: moodle-notifications
+  AWS_REGION: us-east-1
+
+jobs:
+  test:
+    name: Lint + testes (Node ${{ matrix.node }})
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        node: [20, 22]
+    defaults:
+      run:
+        working-directory: ${{ env.SERVICE_DIR }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ matrix.node }}
+      - run: npm run lint
+      - run: npm test
+
+  build:
+    name: Build + smoke test do container
+    needs: test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build da imagem
+        run: docker build --build-arg APP_VERSION=sha-${GITHUB_SHA::7} -t moodle-notifications:ci ${{ env.SERVICE_DIR }}
+      - name: Smoke test (health + POST + GET)
+        run: |
+          docker run -d --name notif -p 3001:3001 moodle-notifications:ci
+          for i in $(seq 1 15); do curl -sf localhost:3001/health && break; sleep 1; done
+          curl -sf -X POST localhost:3001/notifications/send -H 'Content-Type: application/json' \
+            -d '{"courseId":1,"userEmail":"ci@example.com","type":"enrolment","message":"smoke test"}'
+          test "$(curl -sf localhost:3001/notifications/course/1 | jq .total)" = "1"
+          echo "usuario do processo: $(docker exec notif whoami)"
+          test "$(docker exec notif whoami)" = "node"
+      - name: Logs do container (se falhar)
+        if: failure()
+        run: docker logs notif
+
+  push-ecr:
+    name: Push no Amazon ECR
+    needs: build
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    outputs:
+      image: ${{ steps.meta.outputs.image }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Verificar secrets do Learner Lab
+        env:
+          HAS_AWS: ${{ secrets.AWS_ACCESS_KEY_ID != '' && secrets.AWS_SESSION_TOKEN != '' }}
+        run: |
+          if [ "$HAS_AWS" != "true" ]; then
+            echo "::error::Configure AWS_ACCESS_KEY_ID, AWS_SECRET_ACCESS_KEY e AWS_SESSION_TOKEN (sessão do Learner Lab)."
+            exit 1
+          fi
+
+      - uses: aws-actions/configure-aws-credentials@v4
+        with:
+          aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
+          aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+          aws-session-token: ${{ secrets.AWS_SESSION_TOKEN }}
+          aws-region: ${{ env.AWS_REGION }}
+
+      - name: Login no Amazon ECR
+        id: ecr
+        uses: aws-actions/amazon-ecr-login@v2
+
+      - name: Garantir o repositório (idempotente)
+        run: |
+          aws ecr describe-repositories --repository-names "$ECR_REPOSITORY" >/dev/null 2>&1 || \
+          aws ecr create-repository --repository-name "$ECR_REPOSITORY" \
+            --image-scanning-configuration scanOnPush=true >/dev/null
+
+      - name: Build e push (sha + latest)
+        id: meta
+        env:
+          REGISTRY: ${{ steps.ecr.outputs.registry }}
+        run: |
+          TAG="sha-${GITHUB_SHA::7}"
+          IMAGE="$REGISTRY/$ECR_REPOSITORY"
+          docker build --provenance=false --sbom=false --build-arg APP_VERSION="$TAG" \
+            -t "$IMAGE:$TAG" -t "$IMAGE:latest" "$SERVICE_DIR"
+          docker push "$IMAGE:$TAG"
+          docker push "$IMAGE:latest"
+          echo "image=$IMAGE:$TAG" >> "$GITHUB_OUTPUT"
+          echo "### Imagem publicada: \`$IMAGE:$TAG\`" >> "$GITHUB_STEP_SUMMARY"
+
+  deploy:
+    name: Deploy na EC2 + health check
+    needs: push-ecr
+    runs-on: ubuntu-latest
+    environment: production
+    steps:
+      - name: Verificar secrets da EC2
+        env:
+          HAS_EC2: ${{ secrets.EC2_HOST != '' && secrets.EC2_SSH_KEY != '' }}
+        run: |
+          if [ "$HAS_EC2" != "true" ]; then
+            echo "::error::Configure EC2_HOST e EC2_SSH_KEY para o deploy."
+            exit 1
+          fi
+
+      - name: Atualizar só o container de notificações
+        uses: appleboy/ssh-action@v1.2.0
+        env:
+          IMAGE: ${{ needs.push-ecr.outputs.image }}
+        with:
+          host: ${{ secrets.EC2_HOST }}
+          username: ec2-user
+          key: ${{ secrets.EC2_SSH_KEY }}
+          envs: IMAGE
+          script: |
+            set -e
+            REGISTRY="${IMAGE%%/*}"
+            # LabInstanceProfile dá à EC2 permissão de leitura no ECR (sem chave na máquina)
+            aws ecr get-login-password --region us-east-1 | docker login --username AWS --password-stdin "$REGISTRY"
+            cd ~/implement_Moodle/deploy/blue-green
+            NOTIFICATIONS_IMAGE="$IMAGE" docker compose pull notifications
+            NOTIFICATIONS_IMAGE="$IMAGE" docker compose up -d --no-deps notifications
+            for i in $(seq 1 10); do
+              curl -sf http://localhost:8080/api/notifications/health && exit 0
+              sleep 3
+            done
+            echo "health check falhou"; docker compose logs --tail 50 notifications; exit 1

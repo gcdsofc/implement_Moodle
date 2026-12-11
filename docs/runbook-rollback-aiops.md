@@ -67,7 +67,7 @@ Rollback de container não desfaz migração de banco. Para upgrades do Moodle:
 - [`evidencias-aulas/aula12-auto-rollback.txt`](../evidencias-aulas/aula12-auto-rollback.txt): canary 30% → crash → rollback automático
 - [`evidencias-aulas/aula12-auto-rollback-tentativa1-bug.txt`](../evidencias-aulas/aula12-auto-rollback-tentativa1-bug.txt): 1ª execução, rollback falhou (bug corrigido, ver abaixo)
 - [`evidencias-aulas/aula12-aiops-relatorio.md`](../evidencias-aulas/aula12-aiops-relatorio.md): relatório AIOps do incidente
-- [`evidencias-aulas/aula12-proxy-incidente.log`](../evidencias-aulas/aula12-proxy-incidente.log): log JSON bruto
+- [`evidencias-aulas/aula12-proxy-incidente.jsonl`](../evidencias-aulas/aula12-proxy-incidente.jsonl): log JSON bruto
 
 ### Lição aprendida (postmortem curto)
 Na 1ª simulação o rollback automático **falhou**: o `upstream.conf` tinha blocos `upstream`

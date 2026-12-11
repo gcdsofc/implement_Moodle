@@ -1,0 +1,24 @@
+# Aula 13 - push da imagem moodle-notifications para o Amazon ECR (Learner Lab) - 11/12/2026 08:44
+$ aws ecr create-repository --repository-name moodle-notifications --image-scanning-configuration scanOnPush=true
+905418248096.dkr.ecr.us-east-1.amazonaws.com/moodle-notifications
+$ aws ecr get-login-password | docker login --username AWS --password-stdin <registry>
+Login Succeeded
+$ docker build --provenance=false --sbom=false -t 905418248096.dkr.ecr.us-east-1.amazonaws.com/moodle-notifications:1.0.0 -t 905418248096.dkr.ecr.us-east-1.amazonaws.com/moodle-notifications:sha-d255771 -t 905418248096.dkr.ecr.us-east-1.amazonaws.com/moodle-notifications:latest .
+sha256:1528fd5f86a7c107510a0d9b46204a0b357f48404efa7f0bcb226fcd32d6f5b2
+$ docker push 905418248096.dkr.ecr.us-east-1.amazonaws.com/moodle-notifications:1.0.0
+905418248096.dkr.ecr.us-east-1.amazonaws.com/moodle-notifications:1.0.0
+$ docker push 905418248096.dkr.ecr.us-east-1.amazonaws.com/moodle-notifications:sha-d255771
+905418248096.dkr.ecr.us-east-1.amazonaws.com/moodle-notifications:sha-d255771
+$ docker push 905418248096.dkr.ecr.us-east-1.amazonaws.com/moodle-notifications:latest
+905418248096.dkr.ecr.us-east-1.amazonaws.com/moodle-notifications:latest
+$ aws ecr describe-images --repository-name moodle-notifications
+--------------------------------------------------
+|                 DescribeImages                 |
++---------------------------+-------+------------+
+|  1.0.0,latest,sha-d255771 |  None |  61762945  |
++---------------------------+-------+------------+
+$ aws ecr describe-image-scan-findings (tag 1.0.0)
+{
+    "status": "COMPLETE",
+    "findings": {}
+}

@@ -1,0 +1,36 @@
+# Aula 13 - moodle-notifications: testes, imagem e E2E pelo proxy do Moodle - 11/12/2026 08:43
+
+$ npm test   (services/moodle-notifications)
+ok 1 - GET /health responde ok com versão
+ok 2 - POST /notifications/send cria notificação (201)
+ok 3 - aceita o prefixo /api usado pelo proxy
+ok 4 - GET /notifications lista e filtra por tipo
+ok 5 - GET /notifications/course/:id filtra pelo curso
+ok 6 - rejeita JSON inválido (400)
+ok 7 - rejeita payload sem campos obrigatórios (400 com detalhes)
+ok 8 - rejeita payload maior que 16 KB (413)
+ok 9 - rota desconhecida retorna 404
+ok 10 - validar() aceita payload correto e recusa array
+ok 11 - health também responde pela rota do proxy (/api/notifications/health)
+# tests 11
+# pass 11
+# fail 0
+
+$ docker compose ps notifications
+notifications  moodle-notifications:local  Up 36 seconds (healthy)
+
+$ services/moodle-notifications/e2e.sh http://localhost:8090
+E2E em http://localhost:8090
+  OK  Moodle responde pelo proxy (HTTP 302)
+  OK  health do serviço: {"status":"ok","service":"moodle-notifications","version":"1.0.0","uptime_s":36,"total":0}
+  OK  POST /send criou a notificação b812165f-3697-4031-83af-e19417eb0ead
+  OK  GET /notifications/course/5557 retorna a notificação
+  OK  payload inválido rejeitado (400)
+E2E concluído com sucesso
+
+$ curl -sI http://localhost:8090/api/notifications/health | grep X-Service
+X-Service: notifications
+
+$ docker compose logs notifications (log JSON, e-mail mascarado)
+{"ts":"2026-12-11T11:43:32.301Z","nivel":"info","msg":"moodle-notifications ouvindo na porta 3001"}
+{"ts":"2026-12-11T11:44:08.860Z","nivel":"info","msg":"notificacao enviada","id":"b812165f-3697-4031-83af-e19417eb0ead","courseId":5557,"type":"enrolment","to":"a***@unifaat.edu.br"}
