@@ -330,7 +330,7 @@ resource "aws_security_group" "rds" {
 
 ---
 
-### Task 12: Define Module Variables
+### Task 11: Define Module Variables
 **Status:** [x] Done  
 **Priority:** High  
 **Dependencies:** None  
@@ -389,7 +389,7 @@ variable "ssh_allowed_cidr" {
 
 ---
 
-### Task 13: Define Module Outputs
+### Task 12: Define Module Outputs
 **Status:** [x] Done  
 **Priority:** High  
 **Dependencies:** Tasks 1-10  
@@ -462,8 +462,13 @@ output "vpc_id" {
 }
 
 output "public_subnet_id" {
-  description = "ID of the public subnet"
+  description = "ID of the public subnet A"
   value       = aws_subnet.public.id
+}
+
+output "public_subnet_b_id" {
+  description = "ID of the public subnet B"
+  value       = aws_subnet.public_b.id
 }
 
 output "private_subnet_a_id" {
@@ -489,10 +494,10 @@ output "rds_security_group_id" {
 
 ---
 
-### Task 14: Validate Module Configuration
+### Task 13: Validate Module Configuration
 **Status:** [x] Done  
 **Priority:** High  
-**Dependencies:** Tasks 1-13  
+**Dependencies:** Tasks 1-12  
 
 **Description:**
 Validate the networking module using Terraform CLI commands.
@@ -538,8 +543,8 @@ Plan: 11 to add, 0 to change, 0 to destroy.
 
 ## Summary
 
-**Total Tasks:** 14  
-**Completed:** 14 (100%)
+**Total Tasks:** 13  
+**Completed:** 13 (100%)
 
 **Resources Created:**
 - 1 VPC
