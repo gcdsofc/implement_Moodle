@@ -64,7 +64,36 @@ resource "aws_subnet" "public" {
 
 ---
 
-### Task 3: Create Private Subnet A (us-east-1a)
+### Task 3: Create Public Subnet B (us-east-1b)
+**Status:** [x] Done  
+**Priority:** High  
+**Dependencies:** Task 1  
+
+**Description:**
+Create the second public subnet in us-east-1b for high availability and future load balancing.
+
+**Acceptance Criteria:**
+- [x] Subnet with CIDR 10.0.4.0/24
+- [x] Availability Zone: us-east-1b
+- [x] `map_public_ip_on_launch = true`
+- [x] Tagged appropriately
+
+**Implementation:**
+```hcl
+resource "aws_subnet" "public_b" {
+  vpc_id                  = aws_vpc.main.id
+  cidr_block              = var.public_subnet_b_cidr
+  availability_zone       = "us-east-1b"
+  map_public_ip_on_launch = true
+  tags = {
+    Name = "${var.project_name}-public-subnet-b"
+  }
+}
+```
+
+---
+
+### Task 4: Create Private Subnet A (us-east-1a)
 **Status:** [x] Done  
 **Priority:** High  
 **Dependencies:** Task 1  
@@ -92,7 +121,7 @@ resource "aws_subnet" "private_a" {
 
 ---
 
-### Task 4: Create Private Subnet B (us-east-1b)
+### Task 5: Create Private Subnet B (us-east-1b)
 **Status:** [x] Done  
 **Priority:** High  
 **Dependencies:** Task 1  
@@ -120,7 +149,7 @@ resource "aws_subnet" "private_b" {
 
 ---
 
-### Task 5: Create Internet Gateway
+### Task 6: Create Internet Gateway
 **Status:** [x] Done  
 **Priority:** High  
 **Dependencies:** Task 1  
@@ -145,10 +174,10 @@ resource "aws_internet_gateway" "main" {
 
 ---
 
-### Task 6: Create Public Route Table
+### Task 7: Create Public Route Table
 **Status:** [x] Done  
 **Priority:** High  
-**Dependencies:** Task 1, Task 5  
+**Dependencies:** Task 1, Task 6  
 
 **Description:**
 Create a route table for public subnets with a default route pointing to the Internet Gateway.
@@ -174,17 +203,18 @@ resource "aws_route_table" "public" {
 
 ---
 
-### Task 7: Associate Public Route Table with Public Subnet
+### Task 8: Associate Public Route Table with Public Subnets
 **Status:** [x] Done  
 **Priority:** High  
-**Dependencies:** Task 2, Task 6  
+**Dependencies:** Task 2, Task 3, Task 7  
 
 **Description:**
-Associate the public route table with the public subnet to enable internet access.
+Associate the public route table with both public subnets (A and B) to enable internet access.
 
 **Acceptance Criteria:**
-- [x] Route table association resource
-- [x] Links public subnet to public route table
+- [x] Route table association for public subnet A
+- [x] Route table association for public subnet B
+- [x] Both subnets linked to public route table
 
 **Implementation:**
 ```hcl
@@ -192,11 +222,16 @@ resource "aws_route_table_association" "public" {
   subnet_id      = aws_subnet.public.id
   route_table_id = aws_route_table.public.id
 }
+
+resource "aws_route_table_association" "public_b" {
+  subnet_id      = aws_subnet.public_b.id
+  route_table_id = aws_route_table.public.id
+}
 ```
 
 ---
 
-### Task 8: Create Security Group for EC2
+### Task 9: Create Security Group for EC2
 **Status:** [x] Done  
 **Priority:** High  
 **Dependencies:** Task 1  
@@ -250,10 +285,10 @@ resource "aws_security_group" "ec2" {
 
 ---
 
-### Task 9: Create Security Group for RDS
+### Task 10: Create Security Group for RDS
 **Status:** [x] Done  
 **Priority:** High  
-**Dependencies:** Task 1, Task 8  
+**Dependencies:** Task 1, Task 9  
 
 **Description:**
 Create a security group for RDS PostgreSQL with inbound rule accepting connections only from EC2 security group.
@@ -295,7 +330,7 @@ resource "aws_security_group" "rds" {
 
 ---
 
-### Task 10: Define Module Variables
+### Task 12: Define Module Variables
 **Status:** [x] Done  
 **Priority:** High  
 **Dependencies:** None  
@@ -307,6 +342,7 @@ Define input variables for the networking module to make it reusable and configu
 - [x] Variable: `project_name` (string)
 - [x] Variable: `vpc_cidr` (string)
 - [x] Variable: `public_subnet_cidr` (string)
+- [x] Variable: `public_subnet_b_cidr` (string)
 - [x] Variable: `private_subnet_a_cidr` (string)
 - [x] Variable: `private_subnet_b_cidr` (string)
 - [x] Variable: `ssh_allowed_cidr` (string)
@@ -326,7 +362,12 @@ variable "vpc_cidr" {
 }
 
 variable "public_subnet_cidr" {
-  description = "CIDR block for public subnet"
+  description = "CIDR block for public subnet A"
+  type        = string
+}
+
+variable "public_subnet_b_cidr" {
+  description = "CIDR block for public subnet B"
   type        = string
 }
 
@@ -348,15 +389,62 @@ variable "ssh_allowed_cidr" {
 
 ---
 
-### Task 11: Define Module Outputs
+### Task 13: Define Module Outputs
 **Status:** [x] Done  
 **Priority:** High  
-**Dependencies:** Tasks 1-9  
+**Dependencies:** Tasks 1-10  
 
 **Description:**
 Define output values to expose networking resources to other modules (compute and database).
 
 **Acceptance Criteria:**
+- [x] Output: `vpc_id`
+- [x] Output: `public_subnet_id`
+- [x] Output: `public_subnet_b_id`
+- [x] Output: `private_subnet_a_id`
+- [x] Output: `private_subnet_b_id`
+- [x] Output: `ec2_security_group_id`
+- [x] Output: `rds_security_group_id`
+- [x] TODO comment added
+- [x] All outputs documented with descriptions
+
+**Implementation:**
+```hcl
+output "vpc_id" {
+  description = "ID of the VPC"
+  value       = aws_vpc.main.id
+}
+
+output "public_subnet_id" {
+  description = "ID of the public subnet A"
+  value       = aws_subnet.public.id
+}
+
+output "public_subnet_b_id" {
+  description = "ID of the public subnet B"
+  value       = aws_subnet.public_b.id
+}
+
+output "private_subnet_a_id" {
+  description = "ID of the private subnet in AZ A"
+  value       = aws_subnet.private_a.id
+}
+
+output "private_subnet_b_id" {
+  description = "ID of the private subnet in AZ B"
+  value       = aws_subnet.private_b.id
+}
+
+output "ec2_security_group_id" {
+  description = "ID of the EC2 security group"
+  value       = aws_security_group.ec2.id
+}
+
+output "rds_security_group_id" {
+  description = "ID of the RDS security group"
+  value       = aws_security_group.rds.id
+}
+```
 - [x] Output: `vpc_id`
 - [x] Output: `public_subnet_id`
 - [x] Output: `private_subnet_a_id`
@@ -401,10 +489,10 @@ output "rds_security_group_id" {
 
 ---
 
-### Task 12: Validate Module Configuration
+### Task 14: Validate Module Configuration
 **Status:** [x] Done  
 **Priority:** High  
-**Dependencies:** Tasks 1-11  
+**Dependencies:** Tasks 1-13  
 
 **Description:**
 Validate the networking module using Terraform CLI commands.
@@ -432,14 +520,16 @@ Terraform will perform the following actions:
   # module.networking.aws_vpc.main will be created
   # module.networking.aws_internet_gateway.main will be created
   # module.networking.aws_subnet.public will be created
+  # module.networking.aws_subnet.public_b will be created
   # module.networking.aws_subnet.private_a will be created
   # module.networking.aws_subnet.private_b will be created
   # module.networking.aws_route_table.public will be created
   # module.networking.aws_route_table_association.public will be created
+  # module.networking.aws_route_table_association.public_b will be created
   # module.networking.aws_security_group.ec2 will be created
   # module.networking.aws_security_group.rds will be created
 
-Plan: 9 to add, 0 to change, 0 to destroy.
+Plan: 11 to add, 0 to change, 0 to destroy.
 ```
 
 **Validation Status:** ✅ Passed
@@ -448,16 +538,16 @@ Plan: 9 to add, 0 to change, 0 to destroy.
 
 ## Summary
 
-**Total Tasks:** 12  
-**Completed:** 12 (100%)
+**Total Tasks:** 14  
+**Completed:** 14 (100%)
 
 **Resources Created:**
 - 1 VPC
-- 1 Public Subnet (us-east-1a)
+- 2 Public Subnets (us-east-1a, us-east-1b)
 - 2 Private Subnets (us-east-1a, us-east-1b)
 - 1 Internet Gateway
 - 1 Public Route Table
-- 1 Route Table Association
+- 2 Route Table Associations
 - 2 Security Groups (EC2, RDS)
 
 **Files:**
