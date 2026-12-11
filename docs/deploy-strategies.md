@@ -26,6 +26,7 @@ e se a versão nova não subir, só resta corrigir ou refazer o deploy anterior.
 | `scripts/blue-green-deploy.sh <cor> <imagem>` | sobe a cor ociosa, health check, troca 100% do tráfego e mantém a antiga viva |
 | `scripts/canary.sh <cor> <pct>` | divide o tráfego (`0` aborta, `100` promove) |
 | `scripts/rollback.sh` | volta para a cor anterior ou cancela o canary (só um reload do nginx) |
+| `scripts/auto-rollback.sh` | (aula 12) rollback automático por SLO, ver `runbook-rollback-aiops.md` |
 
 ### Detalhes de projeto
 - **Troca por `nginx -s reload`:** o nginx termina as requisições em andamento nos workers antigos, então ninguém recebe conexão recusada na troca.

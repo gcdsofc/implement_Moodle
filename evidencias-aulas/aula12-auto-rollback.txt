@@ -1,0 +1,30 @@
+# Aula 12 - Rollback automatico + AIOps (execucao local, proxy :8090) - 11/12/2026 08:33
+# (2a execucao, apos corrigir a resolucao DNS do nginx - ver aula12-auto-rollback-tentativa1-bug.txt)
+
+######## 1) canary: 30% do trafego para blue (ativa = green)
+$ scripts/canary.sh blue 30
+[08:33:52] health check de moodle-blue antes de liberar tráfego
+[08:33:54] health check moodle-blue OK (HTTP 302) na tentativa 1
+[08:33:54] canary: 30% -> blue | 70% -> green
+2026/12/11 11:34:03 [notice] 1160#1160: signal process started
+amostra de 30 requisições -> blue=9 green=21 sem_resposta=0
+
+######## 2) monitor de rollback automatico; aos ~45s o container moodle-blue e parado (simula crash da versao canary)
+$ WINDOW=10 REQS=20 CHECKS=10 scripts/auto-rollback.sh
+[08:34:24] monitorando a cor 'blue' | SLO: erro<=5% e p95<=3000ms | 2 janelas ruins => rollback
+[08:34:52] janela 1: cor=blue req=8 5xx=0 (0.0%) p95=16ms -> OK
+[08:35:09] >>> INCIDENTE SIMULADO: docker compose stop moodle-blue
+[08:35:15] janela 2: cor=blue req=6 5xx=1 (16.7%) p95=4ms -> VIOLOU SLO (1/2)
+[08:36:07] janela 3: cor=blue req=7 5xx=7 (100.0%) p95=4003ms -> VIOLOU SLO (2/2)
+[08:36:08] ROLLBACK AUTOMÁTICO disparado (cor 'blue' fora do SLO por 2 janelas)
+[08:36:10] canary em andamento (blue:30) — cancelando: 100% para 'green'
+2026/12/11 11:36:14 [notice] 1258#1258: signal process started
+amostra de 20 requisições -> blue=0 green=20 sem_resposta=0
+exit code: 3 (3 = rollback executado)
+
+######## 3) depois do rollback: 20 requisicoes pelo proxy
+amostra de 20 requisições -> blue=0 green=20 sem_resposta=0
+
+$ cat deploy/blue-green/nginx/runtime/state
+ativa=green
+canary=

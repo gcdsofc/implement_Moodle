@@ -1,0 +1,27 @@
+# Aula 12 - Rollback automatico + AIOps (execucao local, proxy :8090) - 11/12/2026 08:30
+
+######## 1) canary: 30% do trafego para blue (ativa = green)
+$ scripts/canary.sh blue 30
+[08:30:15] health check de moodle-blue antes de liberar tráfego
+[08:30:19] health check moodle-blue OK (HTTP 302) na tentativa 1
+[08:30:20] canary: 30% -> blue | 70% -> green
+2026/12/11 11:30:27 [notice] 978#978: signal process started
+amostra de 30 requisições -> blue=9 green=21 sem_resposta=0
+
+######## 2) monitor de rollback automatico; aos ~45s o container moodle-blue e parado (simula crash da versao canary)
+$ WINDOW=10 REQS=20 CHECKS=10 scripts/auto-rollback.sh
+[08:30:51] monitorando a cor 'blue' | SLO: erro<=5% e p95<=3000ms | 2 janelas ruins => rollback
+[08:31:19] janela 1: cor=blue req=8 5xx=0 (0.0%) p95=12ms -> OK
+[08:31:35] >>> INCIDENTE SIMULADO: docker compose stop moodle-blue
+[08:31:47] janela 2: cor=blue req=4 5xx=1 (25.0%) p95=4998ms -> VIOLOU SLO (1/2)
+[08:32:41] janela 3: cor=blue req=9 5xx=7 (77.8%) p95=4996ms -> VIOLOU SLO (2/2)
+[08:32:41] ROLLBACK AUTOMÁTICO disparado (cor 'blue' fora do SLO por 2 janelas)
+[08:32:41] canary em andamento (blue:30) — cancelando: 100% para 'green'
+2026/12/11 11:32:43 [emerg] 1073#1073: host not found in upstream "moodle-blue:80" in /etc/nginx/bg/upstream.conf:2
+nginx: [emerg] host not found in upstream "moodle-blue:80" in /etc/nginx/bg/upstream.conf:2
+nginx: configuration file /etc/nginx/nginx.conf test failed
+exit code: 1
+
+$ cat deploy/blue-green/nginx/runtime/state
+ativa=green
+canary=blue:30
