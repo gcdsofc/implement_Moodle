@@ -48,6 +48,7 @@ variable "ec2_instance_type" {
 variable "ssh_allowed_cidr" {
   description = "CIDR block allowed to SSH into EC2 (restrict to your IP)"
   type        = string
+  sensitive   = true # o IP do administrador não deve aparecer no plan nem no comentário da PR
   # TODO: Replace with your public IP (e.g., "203.0.113.5/32")
   # Find your IP at: https://whatismyipaddress.com/
 }

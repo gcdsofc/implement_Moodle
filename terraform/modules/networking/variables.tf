@@ -36,4 +36,5 @@ variable "private_subnet_b_cidr" {
 variable "ssh_allowed_cidr" {
   description = "CIDR block allowed to SSH into EC2"
   type        = string
+  sensitive   = true
 }
