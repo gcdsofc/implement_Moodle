@@ -2,144 +2,117 @@
 # =============================================================================
 # User Data Script — EC2 Bootstrap for Moodle
 # =============================================================================
-# This script runs on first boot of the EC2 instance.
-# It installs Docker, Docker Compose, and starts the Moodle container.
+# Roda UMA vez, no primeiro boot da EC2 (cloud-init).
+# É um template do Terraform (templatefile): os marcadores cifrão+chaves com
+# db_host, db_name etc. são trocados pelos valores reais ANTES de o script
+# chegar na EC2. Variáveis do próprio bash usam cifrão DUPLO no template para
+# o Terraform não tentar substituí-las (na EC2 elas chegam com um cifrão só).
+#
+# Fluxo: swap → Docker + Git → Compose v2 → clona o repositório → .env com o
+#        RDS → docker compose up -d (build do MESMO Dockerfile do ambiente local)
+#
+# TODO: (melhoria futura) publicar a imagem no ECR e só fazer pull aqui.
 # =============================================================================
 
-set -e
+set -euo pipefail
 
-# Log all output to /var/log/user-data.log
-exec > >(tee /var/log/user-data.log)
-exec 2>&1
+# Log de tudo em /var/log/user-data.log (veja com: sudo cat /var/log/user-data.log)
+exec > >(tee /var/log/user-data.log) 2>&1
 
 echo "=========================================="
 echo "Starting EC2 User Data Script"
 echo "=========================================="
 date
 
-# -----------------------------------------------------------------------------
-# 1. Update system packages
-# -----------------------------------------------------------------------------
-echo "[1/6] Updating system packages..."
-dnf update -y
+APP_DIR=/home/ec2-user/moodle
 
 # -----------------------------------------------------------------------------
-# 2. Install Docker
+# 1. Swap de 2 GB — a t3.micro tem só 1 GB de RAM e o build do PHP precisa de mais
 # -----------------------------------------------------------------------------
-echo "[2/6] Installing Docker..."
-dnf install -y docker
+echo "[1/6] Creating 2 GB swap..."
+if [ ! -f /swapfile ]; then
+  dd if=/dev/zero of=/swapfile bs=1M count=2048
+  chmod 600 /swapfile
+  mkswap /swapfile
+  swapon /swapfile
+  echo '/swapfile none swap sw 0 0' >> /etc/fstab
+fi
 
-# Start and enable Docker service
-systemctl start docker
-systemctl enable docker
-
-# Add ec2-user to docker group
+# -----------------------------------------------------------------------------
+# 2. Docker Engine + Git (repositório oficial do Amazon Linux 2023)
+# -----------------------------------------------------------------------------
+echo "[2/6] Installing Docker and Git..."
+dnf install -y docker git
+systemctl enable --now docker
 usermod -aG docker ec2-user
-
-# Verify Docker installation
 docker --version
 
 # -----------------------------------------------------------------------------
-# 3. Install Docker Compose v2
+# 3. Docker Compose v2 e Buildx como PLUGINS do Docker (comando "docker compose")
+#    O Buildx é necessário para o Compose fazer o build da imagem.
 # -----------------------------------------------------------------------------
-echo "[3/6] Installing Docker Compose v2..."
-DOCKER_COMPOSE_VERSION="v2.24.5"
-curl -SL "https://github.com/docker/compose/releases/download/$${DOCKER_COMPOSE_VERSION}/docker-compose-linux-x86_64" \
-  -o /usr/local/bin/docker-compose
-
-chmod +x /usr/local/bin/docker-compose
-ln -sf /usr/local/bin/docker-compose /usr/bin/docker-compose
-
-# Verify Docker Compose installation
-docker-compose --version
+echo "[3/6] Installing Docker Compose v2 and Buildx plugins..."
+PLUGINS_DIR=/usr/local/lib/docker/cli-plugins
+mkdir -p "$${PLUGINS_DIR}"
+curl -fsSL "https://github.com/docker/compose/releases/download/v2.29.7/docker-compose-linux-x86_64" \
+  -o "$${PLUGINS_DIR}/docker-compose"
+curl -fsSL "https://github.com/docker/buildx/releases/download/v0.17.1/buildx-v0.17.1.linux-amd64" \
+  -o "$${PLUGINS_DIR}/docker-buildx"
+chmod +x "$${PLUGINS_DIR}/docker-compose" "$${PLUGINS_DIR}/docker-buildx"
+docker compose version
 
 # -----------------------------------------------------------------------------
-# 4. Create Moodle directory and configuration
+# 4. Código da aplicação: clona o repositório para usar o docker/Dockerfile
+#    (o mesmo testado localmente — imagens Bitnami gratuitas não existem mais)
 # -----------------------------------------------------------------------------
-echo "[4/6] Creating Moodle directory and configuration..."
-mkdir -p /home/ec2-user/moodle
-cd /home/ec2-user/moodle
+echo "[4/6] Cloning application repository..."
+mkdir -p "$${APP_DIR}"
+rm -rf "$${APP_DIR}/src"
+git clone --depth 1 --branch "${app_repo_branch}" "${app_repo_url}" "$${APP_DIR}/src"
 
-# TODO: Download Dockerfile from repository or S3 bucket
-# For now, create inline Dockerfile matching local development
-cat > Dockerfile <<'DOCKERFILE'
-FROM bitnami/moodle:4.5
-USER root
-RUN install_packages libpq-dev postgresql-client
-RUN docker-php-ext-install pgsql
-USER 1001
-DOCKERFILE
-
-# Create .env file with database credentials (using variables from templatefile)
-cat > .env <<EOF
-# Database configuration (PostgreSQL)
-POSTGRES_DB=${db_name}
-POSTGRES_USER=${db_username}
-POSTGRES_PASSWORD=${db_password}
-
-# Moodle database configuration
+# -----------------------------------------------------------------------------
+# 5. .env com as credenciais do RDS e docker-compose.yml da nuvem
+#    <<'EOF' (com aspas) = o bash NÃO interpreta cifrão dentro do bloco
+# -----------------------------------------------------------------------------
+echo "[5/6] Writing .env and docker-compose.yml..."
+cat > "$${APP_DIR}/.env" <<'EOF'
 MOODLE_DATABASE_HOST=${db_host}
 MOODLE_DATABASE_PORT_NUMBER=5432
 MOODLE_DATABASE_NAME=${db_name}
 MOODLE_DATABASE_USER=${db_username}
 MOODLE_DATABASE_PASSWORD=${db_password}
-
-# Moodle admin credentials (TODO: move to Secrets Manager)
-MOODLE_USERNAME=admin
-MOODLE_SITE_NAME=Moodle AWS Challenge
 EOF
+chmod 600 "$${APP_DIR}/.env"
 
-# Create docker-compose.yml
-cat > docker-compose.yml <<'EOF'
-version: '3.8'
-
+# Na nuvem só existe o serviço moodle: o banco é o RDS, não um contêiner.
+cat > "$${APP_DIR}/docker-compose.yml" <<'EOF'
 services:
   moodle:
     build:
-      context: .
+      context: ./src/docker
       dockerfile: Dockerfile
+    image: moodle-challenge:latest
     restart: unless-stopped
     ports:
-      - "80:8080"
-    environment:
-      - MOODLE_DATABASE_TYPE=pgsql
-      - MOODLE_DATABASE_HOST=$${MOODLE_DATABASE_HOST}
-      - MOODLE_DATABASE_PORT_NUMBER=$${MOODLE_DATABASE_PORT_NUMBER}
-      - MOODLE_DATABASE_NAME=$${MOODLE_DATABASE_NAME}
-      - MOODLE_DATABASE_USER=$${MOODLE_DATABASE_USER}
-      - MOODLE_DATABASE_PASSWORD=$${MOODLE_DATABASE_PASSWORD}
-      - MOODLE_USERNAME=$${MOODLE_USERNAME}
-      - MOODLE_SITE_NAME=$${MOODLE_SITE_NAME}
-      - MOODLE_SKIP_BOOTSTRAP=no
+      - "80:80"
     env_file:
       - .env
     volumes:
-      - moodle_data:/bitnami/moodle
-      - moodledata:/bitnami/moodledata
+      - moodledata:/var/moodledata
 
 volumes:
-  moodle_data:
   moodledata:
 EOF
 
-# Set proper ownership
-chown -R ec2-user:ec2-user /home/ec2-user/moodle
+chown -R ec2-user:ec2-user "$${APP_DIR}"
 
 # -----------------------------------------------------------------------------
-# 5. Start Moodle with Docker Compose
+# 6. Sobe o Moodle (restart: unless-stopped faz ele voltar após reboot)
 # -----------------------------------------------------------------------------
-echo "[5/6] Starting Moodle with Docker Compose..."
-cd /home/ec2-user/moodle
-docker-compose up -d
-
-# -----------------------------------------------------------------------------
-# 6. Wait for Moodle to be ready
-# -----------------------------------------------------------------------------
-echo "[6/6] Waiting for Moodle to be ready..."
-sleep 30
-
-# Check if Moodle is running
-docker-compose ps
+echo "[6/6] Starting Moodle with Docker Compose..."
+cd "$${APP_DIR}"
+docker compose up -d --build
+docker compose ps
 
 echo "=========================================="
 echo "EC2 User Data Script Completed!"

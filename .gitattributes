@@ -1,0 +1,6 @@
+# Scripts e Terraform sempre com quebra de linha Unix (LF).
+# Sem isso, o Git no Windows converte para CRLF e o user_data.sh
+# quebra na EC2 Linux com "$'\r': command not found".
+*.sh text eol=lf
+*.tf text eol=lf
+*.pub text eol=lf

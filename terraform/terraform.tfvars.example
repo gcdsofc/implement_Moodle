@@ -13,17 +13,18 @@ project_name = "moodle-challenge"
 # Network configuration
 vpc_cidr               = "10.0.0.0/16"
 public_subnet_cidr     = "10.0.1.0/24"
+public_subnet_b_cidr   = "10.0.4.0/24"
 private_subnet_a_cidr  = "10.0.2.0/24"
 private_subnet_b_cidr  = "10.0.3.0/24"
 
 # EC2 configuration
-ec2_instance_type = "t3.medium"
-ssh_allowed_cidr  = "0.0.0.0/0"  # TODO: Restrict to your IP for security
+ec2_instance_type = "t3.micro"
+ssh_allowed_cidr  = "203.0.113.10/32" # TODO: seu IP público /32 (curl https://checkip.amazonaws.com)
 ssh_key_name      = "moodle-key"  # TODO: Change to your key pair name
 
 # Database configuration
 db_name              = "moodle"
 db_username          = "moodle"
-db_password          = "CHANGE_ME_STRONG_PASSWORD"  # TODO: Use a strong password
+db_password          = "CHANGE_ME_STRONG_PASSWORD" # TODO: senha forte, só letras e números
 db_instance_class    = "db.t3.micro"
 db_allocated_storage = 20

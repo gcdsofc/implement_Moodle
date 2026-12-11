@@ -48,6 +48,7 @@ variable "ec2_instance_type" {
 variable "ssh_allowed_cidr" {
   description = "CIDR block allowed to SSH into EC2 (restrict to your IP)"
   type        = string
+  sensitive   = true # o IP do administrador não deve aparecer no plan nem no comentário da PR
   # TODO: Replace with your public IP (e.g., "203.0.113.5/32")
   # Find your IP at: https://whatismyipaddress.com/
 }
@@ -86,4 +87,22 @@ variable "db_allocated_storage" {
   description = "Allocated storage for RDS in GB"
   type        = number
   default     = 20
+}
+
+variable "public_subnet_b_cidr" {
+  description = "CIDR block for the second public subnet (AZ B)"
+  type        = string
+  default     = "10.0.4.0/24"
+}
+
+variable "app_repo_url" {
+  description = "Git repository cloned by the EC2 (contains docker/Dockerfile)"
+  type        = string
+  default     = "https://github.com/gcdsofc/implement_Moodle.git"
+}
+
+variable "app_repo_branch" {
+  description = "Branch cloned by the EC2"
+  type        = string
+  default     = "main"
 }
