@@ -1,0 +1,110 @@
+# Governança de Pull Requests (Aula 14) — "agente" de revisão baseado em regras
+# Valida: título Conventional Commits, template preenchido, segredos/arquivos proibidos
+# no diff e tamanho do PR. Comenta o resultado no PR (comentário único, atualizado).
+name: pr-governance
+
+on:
+  pull_request:
+    types: [opened, edited, synchronize, reopened]
+
+permissions:
+  contents: read
+  pull-requests: write
+
+jobs:
+  governance:
+    name: Governança do PR
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Avaliar o PR
+        id: avaliar
+        env:
+          TITLE: ${{ github.event.pull_request.title }}
+          BODY: ${{ github.event.pull_request.body }}
+          BASE: ${{ github.event.pull_request.base.sha }}
+          HEAD: ${{ github.event.pull_request.head.sha }}
+        run: |
+          set -u
+          erros=0; avisos=0
+          rel="relatorio.md"
+          echo "| Verificação | Resultado |" > "$rel"
+          echo "|---|---|" >> "$rel"
+          ok()    { echo "| $1 | ✅ $2 |" >> "$rel"; }
+          erro()  { echo "| $1 | ❌ $2 |" >> "$rel"; erros=$((erros+1)); echo "::error::$1: $2"; }
+          aviso() { echo "| $1 | ⚠️ $2 |" >> "$rel"; avisos=$((avisos+1)); echo "::warning::$1: $2"; }
+
+          # 1) título no padrão Conventional Commits
+          if echo "$TITLE" | grep -qE '^(feat|fix|docs|chore|refactor|test|ci|perf|build|style|revert)(\([a-z0-9._/-]+\))?!?: .{5,}'; then
+            ok "Título Conventional Commits" "\`$TITLE\`"
+          else
+            erro "Título Conventional Commits" "use \`tipo(escopo): descrição\` (ex.: \`feat(deploy): canary\`)"
+          fi
+
+          # 2) descrição com as seções do template (ou ao menos 30 caracteres)
+          if echo "$BODY" | grep -q '## Como testei' || [ "${#BODY}" -ge 30 ]; then
+            ok "Descrição do PR" "preenchida"
+          else
+            aviso "Descrição do PR" "vazia/curta: use o template (o que muda, como testou, rollback)"
+          fi
+
+          # 3) arquivos proibidos
+          proibidos=$(git diff --name-only --diff-filter=AM "$BASE" "$HEAD" \
+            | grep -E '(^|/)\.env$|(^|/)\.env\.[^e]|\.tfstate(\.backup)?$|\.pem$|(^|/)id_(rsa|ed25519)$|(^|/)\.terraform/' || true)
+          if [ -n "$proibidos" ]; then
+            erro "Arquivos proibidos" "$(echo $proibidos | tr ' ' ',')"
+          else
+            ok "Arquivos proibidos" "nenhum .env/.tfstate/chave no diff"
+          fi
+
+          # 4) segredos nas linhas adicionadas
+          segredos=$(git diff "$BASE" "$HEAD" -- . ':(exclude)*.md' ':(exclude).github/workflows/pr-governance.yml' \
+            | grep -E '^\+' \
+            | grep -nE 'AKIA[0-9A-Z]{16}|ASIA[0-9A-Z]{16}|aws_secret_access_key\s*=\s*[A-Za-z0-9/+]{30,}|-----BEGIN [A-Z ]*PRIVATE KEY-----|ghp_[A-Za-z0-9]{30,}' || true)
+          if [ -n "$segredos" ]; then
+            erro "Segredos no diff" "$(echo "$segredos" | wc -l) linha(s) com padrão de credencial"
+          else
+            ok "Segredos no diff" "nenhum padrão de chave AWS/GitHub/privada"
+          fi
+
+          # 5) tamanho do PR (PR grande = revisão ruim)
+          linhas=$(git diff --numstat "$BASE" "$HEAD" | awk '{s+=$1+$2} END{print s+0}')
+          if [ "$linhas" -gt 1500 ]; then
+            aviso "Tamanho do PR" "$linhas linhas alteradas: considere dividir"
+          else
+            ok "Tamanho do PR" "$linhas linhas alteradas"
+          fi
+
+          # 6) mudança em terraform/ pede plan revisado
+          if git diff --name-only "$BASE" "$HEAD" | grep -q '^terraform/'; then
+            aviso "Terraform" "PR altera terraform/: revise o \`terraform plan\` antes do merge"
+          fi
+
+          echo "erros=$erros" >> "$GITHUB_OUTPUT"
+          { echo "<!-- pr-governance -->"; echo "## 🛡️ Governança do PR"; echo;
+            cat "$rel"; echo;
+            if [ "$erros" -gt 0 ]; then echo "**Resultado: ❌ $erros erro(s) — corrija antes do merge.**";
+            else echo "**Resultado: ✅ aprovado pela governança** ($avisos aviso(s))."; fi; } > comentario.md
+          cat comentario.md >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Comentar no PR (atualiza o comentário anterior)
+        if: always()
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const fs = require('fs');
+            if (!fs.existsSync('comentario.md')) return;
+            const body = fs.readFileSync('comentario.md', 'utf8');
+            const { owner, repo } = context.repo;
+            const issue_number = context.payload.pull_request.number;
+            const { data: comentarios } = await github.rest.issues.listComments({ owner, repo, issue_number });
+            const antigo = comentarios.find(c => c.body.includes('<!-- pr-governance -->'));
+            if (antigo) await github.rest.issues.updateComment({ owner, repo, comment_id: antigo.id, body });
+            else await github.rest.issues.createComment({ owner, repo, issue_number, body });
+
+      - name: Bloquear se houver erro
+        if: steps.avaliar.outputs.erros != '0'
+        run: exit 1

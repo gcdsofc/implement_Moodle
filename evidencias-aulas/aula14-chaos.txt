@@ -1,0 +1,42 @@
+# Aula 14 - Chaos Engineering no Moodle (execucao local, proxy :8090) - 11/12/2026 08:51
+$ RTO_ALVO=60 scripts/chaos/chaos.sh all 30
+
+[08:51:21] === EXPERIMENTO 1: crash do processo do Moodle ativo (moodle-green) ===
+[08:51:21] hipótese: a restart policy (unless-stopped) reinicia o container e o Moodle volta em < 60s
+[08:51:30] estado estável: Moodle e notifications respondendo (10/10)
+[08:51:30] injetando: kill do PID 1 (apache) dentro de moodle-green
+[08:51:49] reinícios do container: 1
+[08:51:49] RESULTADO [crash-moodle]: indisponível por 4s (alvo 60s) -> hipótese CONFIRMADA
+
+[08:51:49] === EXPERIMENTO 2: crash do microserviço notifications ===
+[08:51:49] hipótese: o Moodle continua respondendo (falha isolada) e o serviço volta sozinho em < 60s
+[08:51:53] estado estável: Moodle e notifications respondendo (10/10)
+[08:51:53] injetando: kill do processo node (PID 1) do container notifications
+[08:51:59] Moodle durante a falha do notifications: HTTP 302 (isolamento OK)
+[08:52:04] RESULTADO [crash-notifications]: indisponível por 3s (alvo 60s) -> hipótese CONFIRMADA
+
+[08:52:04] === EXPERIMENTO 3: PostgreSQL indisponível por 30s ===
+[08:52:05] hipótese: Moodle degrada (erro) enquanto o banco está fora, NÃO alterna de cor à toa, e volta
+[08:52:05]           sozinho em < 60s depois que o banco retorna; notifications não é afetado
+[08:52:11] estado estável: Moodle e notifications respondendo (10/10)
+[08:52:11] injetando: docker compose stop db
+[08:52:49] códigos do Moodle com o banco fora: 9x HTTP 200; 
+[08:52:50] notifications com o banco fora: HTTP 200 (não depende do banco)
+[08:52:50] restaurando: docker compose start db
+[08:53:01] RESULTADO [db-down (recuperação após o retorno do banco)]: indisponível por 2s (alvo 60s) -> hipótese CONFIRMADA
+
+######## 2a rodada do experimento 3 (apos adicionar o health check profundo) - 08:53
+$ scripts/chaos/chaos.sh db-down 30
+
+[08:53:52] === EXPERIMENTO 3: PostgreSQL indisponível por 30s ===
+[08:53:53] hipótese: o monitoramento DETECTA a queda do banco, notifications não é afetado e o
+[08:53:53]           Moodle volta sozinho em < 60s depois que o banco retorna
+[08:54:00] estado estável: Moodle e notifications respondendo (10/10)
+[08:54:08] health profundo (Moodle -> PostgreSQL) antes: OK
+[08:54:09] injetando: docker compose stop db
+[08:54:53] health RASO (HTTP do Moodle) com o banco fora: 2x HTTP 200; 
+[08:54:53] health PROFUNDO com o banco fora:             2x FALHA; 
+[08:54:54] notifications com o banco fora: HTTP 200 (não depende do banco)
+[08:54:54] -> ACHADO: o health raso NÃO detectou a falha (falso saudável); só o profundo detectou
+[08:54:54] restaurando: docker compose start db
+[08:55:03] RESULTADO [db-down (recuperação medida pelo health profundo)]: indisponível por 6s (alvo 60s) -> hipótese CONFIRMADA
