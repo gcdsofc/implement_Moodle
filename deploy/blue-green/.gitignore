@@ -1,0 +1,4 @@
+# gerado pelos scripts de deploy (estado do roteamento)
+nginx/runtime/
+.env
+images.env
