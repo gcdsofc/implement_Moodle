@@ -59,8 +59,13 @@ escrever_upstream() {
   # ">" reescreve o mesmo arquivo (o diretório é montado no container do proxy)
   cat > "$UPSTREAM_FILE" <<EOF
 # GERADO por scripts/ em $(date '+%Y-%m-%d %H:%M:%S') — não editar à mão
-upstream moodle_blue  { server moodle-blue:80; }
-upstream moodle_green { server moodle-green:80; }
+# Sem bloco "upstream" estático: o nome do container é resolvido na hora da
+# requisição (resolver do Docker em default.conf). Assim o "nginx -t" do reload
+# não falha quando uma cor está parada — exatamente o momento do rollback.
+map \$deploy_color \$bg_backend {
+    blue   moodle-blue;
+    green  moodle-green;
+}
 
 map \$cookie_MoodleSession \$bg_chave {
     ""      \$request_id;
